@@ -1417,26 +1417,31 @@ function render() {
 const PLAN_COL = { melk:"var(--feed)", slaap:"#7E8BA3", verzorging:"var(--diaper)", spelen:"#9AA981", bad:"var(--health)", nacht:"#5E6B86" };
 const PLAN_LAB = { melk:"Melkje", slaap:"Slaap", verzorging:"Verzorging", spelen:"Spelen", bad:"Bad / avond", nacht:"Nacht" };
 const DAGPLAN = [
-  { t:"7u",            min:420,  c:"melk",       items:["Pamper verversen","Melkje"] },
+  { t:"7u",            min:420,  c:"melk",       items:["Pamper verversen","Melkje (210 ml water + 7 schepjes poeder)"] },
   { t:"7u15 – 9u",     min:435,  c:"verzorging", items:[
       "Melkje laten zakken en bonding (oogcontact)",
       "Pamper verversen",
       "Spelen (buiklig + zijlig op linkerzijde)",
       { x:"Haartjes wassen met product", sub:"1 washandje met schuimshampoo, 1 met gewoon water om uit te spoelen" },
-      "VitD met lepeltje (3 druppeltjes)" ] },
+      "VitD met lepeltje (3 druppeltjes)",
+      { x:"Inwrijven met La Roche-Posay Lipikar bodycrème", sub:"lichaam volledig en rest van de zalf op het gezichtje" } ] },
   { t:"9u – …",        min:540,  c:"slaap",      items:["Slapen"] },
   { t:"… – 11u",       min:615,  c:"spelen",     items:["Spelen + pamper verversen"] },
-  { t:"11u",           min:660,  c:"melk",       items:["Melkje"] },
+  { t:"11u",           min:660,  c:"melk",       items:["Melkje (180 ml water + 6 schepjes poeder)"] },
   { t:"11u30",         min:690,  c:"verzorging", items:["Kleertjes aandoen + pamper verversen"] },
   { t:"12u30 – …",     min:750,  c:"slaap",      items:["Slapen"] },
-  { t:"15u",           min:900,  c:"melk",       items:["Melkje"] },
+  { t:"15u",           min:900,  c:"melk",       items:["Melkje (180 ml water + 6 schepjes poeder)"] },
   { t:"15u30 – 16u30", min:930,  c:"spelen",     items:["Pamper verversen + spelen"] },
   { t:"16u30 – 17u30", min:990,  c:"slaap",      items:["Dutje"] },
-  { t:"17u30",         min:1050, c:"bad",        items:["Pamper verversen (+ badje)","Pyjama","Zalf op hoofdje"] },
-  { t:"18u",           min:1080, c:"melk",       items:["Melkje"] },
+  { t:"17u30",         min:1050, c:"bad",        items:[
+      { x:"Pamper verversen (+ badje)", sub:"badolie van La Roche-Posay Lipikar" },
+      "Pyjama",
+      "Zalf van Mustela op het hoofdje",
+      { x:"Inwrijven met La Roche-Posay bodycrème", sub:"lichaam volledig en rest van de zalf op het gezichtje" } ] },
+  { t:"18u",           min:1080, c:"melk",       items:["Melkje (210 ml water + 7 schepjes poeder)"] },
   { t:"18u30",         min:1110, c:"verzorging", items:["Pamper verversen"] },
   { t:"19u / 19u30",   min:1140, c:"slaap",      items:["In bedje voor de nacht"] },
-  { t:"00u30 – 2u",    min:30,   c:"nacht",      items:["Nachtvoeding + pamper verversen"] },
+  { t:"00u30 – 2u",    min:30,   c:"nacht",      items:["Nachtvoeding (180 ml water + 6 schepjes poeder)","Pamper verversen"] },
 ];
 const DAGPLAN_EXTRAS = [
   { x:"Neusje spoelen", sub:"als er snotjes zijn, idealiter vóór eten of slaapje (zijlig + hoofdje naar beneden)" },
