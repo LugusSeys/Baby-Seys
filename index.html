@@ -1401,8 +1401,9 @@ function render() {
         <button class="tab-btn ${state.activeTab==='groei'?'active':''}" data-action="tab" data-tab="groei">Metingen</button>
         <button class="tab-btn ${state.activeTab==='agenda'?'active':''}" data-action="tab" data-tab="agenda">Agenda</button>
         <button class="tab-btn ${state.activeTab==='rapport'?'active':''}" data-action="tab" data-tab="rapport">Rapport</button>
+        <button class="tab-btn ${state.activeTab==='planning'?'active':''}" data-action="tab" data-tab="planning">Dagplanning</button>
       </div>
-      ${state.activeTab === "dag" ? renderDagView() : state.activeTab === "week" ? renderWeekView() : state.activeTab === "groei" ? renderGroeiView() : state.activeTab === "agenda" ? renderAgendaView() : renderReportView()}
+      ${state.activeTab === "dag" ? renderDagView() : state.activeTab === "week" ? renderWeekView() : state.activeTab === "groei" ? renderGroeiView() : state.activeTab === "agenda" ? renderAgendaView() : state.activeTab === "planning" ? renderPlanningView() : renderReportView()}
       <div class="storage-note">${SYNC.enabled
         ? "Gesynchroniseerd via je gezinscode — wijzigingen verschijnen op al je toestellen."
         : "Gegevens worden lokaal in deze browser bewaard (localStorage) — niet automatisch gedeeld tussen toestellen. Tik op het tandwiel om te synchroniseren."}</div>
@@ -1410,6 +1411,107 @@ function render() {
     ${state.modal ? renderModal() : ""}
   `;
   attachHandlers();
+}
+
+// ---------------- Dagplanning (vast dagschema) ----------------
+const PLAN_COL = { melk:"var(--feed)", slaap:"#7E8BA3", verzorging:"var(--diaper)", spelen:"#9AA981", bad:"var(--health)", nacht:"#5E6B86" };
+const PLAN_LAB = { melk:"Melkje", slaap:"Slaap", verzorging:"Verzorging", spelen:"Spelen", bad:"Bad / avond", nacht:"Nacht" };
+const DAGPLAN = [
+  { t:"7u",            min:420,  c:"melk",       items:["Pamper verversen","Melkje"] },
+  { t:"7u15 – 9u",     min:435,  c:"verzorging", items:[
+      "Melkje laten zakken en bonding (oogcontact)",
+      "Pamper verversen",
+      "Spelen (buiklig + zijlig op linkerzijde)",
+      { x:"Haartjes wassen met product", sub:"1 washandje met schuimshampoo, 1 met gewoon water om uit te spoelen" },
+      "VitD met lepeltje (3 druppeltjes)" ] },
+  { t:"9u – …",        min:540,  c:"slaap",      items:["Slapen"] },
+  { t:"… – 11u",       min:615,  c:"spelen",     items:["Spelen + pamper verversen"] },
+  { t:"11u",           min:660,  c:"melk",       items:["Melkje"] },
+  { t:"11u30",         min:690,  c:"verzorging", items:["Kleertjes aandoen + pamper verversen"] },
+  { t:"12u30 – …",     min:750,  c:"slaap",      items:["Slapen"] },
+  { t:"15u",           min:900,  c:"melk",       items:["Melkje"] },
+  { t:"15u30 – 16u30", min:930,  c:"spelen",     items:["Pamper verversen + spelen"] },
+  { t:"16u30 – 17u30", min:990,  c:"slaap",      items:["Dutje"] },
+  { t:"17u30",         min:1050, c:"bad",        items:["Pamper verversen (+ badje)","Pyjama","Zalf op hoofdje"] },
+  { t:"18u",           min:1080, c:"melk",       items:["Melkje"] },
+  { t:"18u30",         min:1110, c:"verzorging", items:["Pamper verversen"] },
+  { t:"19u / 19u30",   min:1140, c:"slaap",      items:["In bedje voor de nacht"] },
+  { t:"00u30 – 2u",    min:30,   c:"nacht",      items:["Nachtvoeding + pamper verversen"] },
+];
+const DAGPLAN_EXTRAS = [
+  { x:"Neusje spoelen", sub:"als er snotjes zijn, idealiter vóór eten of slaapje (zijlig + hoofdje naar beneden)" },
+  { x:"Bij kaka-lek", sub:"dasty op de vlekken en in koud water in het bassintje" },
+  { x:"Kleertjes wassen", sub:"fijne was (30° – 800 toeren) met LeChat" },
+  { x:"Slapen", sub:"slaapzak zonder bakerband, moonie, blacklight tuutje" },
+];
+function nowMinute() { return timeToMinutes(nowTimeStr()); }
+// huidig + volgend blok op basis van het echte uur (minuten sinds middernacht)
+function planNowNext(m) {
+  let cur = -1, best = -1;
+  DAGPLAN.forEach((b, i) => { if (b.min <= m && b.min >= best) { best = b.min; cur = i; } });
+  if (cur === -1) cur = DAGPLAN.findIndex(b => b.t.indexOf("19u") === 0); // vóór 00:30 → nog in bedje
+  let next = -1, nb = 1e9;
+  DAGPLAN.forEach((b, i) => { if (b.min > m && b.min < nb) { nb = b.min; next = i; } });
+  if (next === -1) next = DAGPLAN.findIndex(b => b.c === "nacht"); // na 19u → volgende is de nachtvoeding
+  return { cur, next };
+}
+function planFirstLabel(b) { const f = b.items[0]; return typeof f === "string" ? f : f.x; }
+function planItemHtml(it, col) {
+  const dot = `<span style="flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:${col};margin-top:7px"></span>`;
+  if (typeof it === "string") return `<li style="display:flex;gap:9px;align-items:flex-start;padding:3px 0">${dot}<span>${it}</span></li>`;
+  return `<li style="display:flex;gap:9px;align-items:flex-start;padding:3px 0">${dot}<span>${it.x}<span style="display:block;color:var(--ink-soft);font-size:12.5px;line-height:1.35;margin-top:1px">${it.sub}</span></span></li>`;
+}
+// Kaartje op de Vandaag-pagina: wat nu / straks op het programma staat
+function planNextCard() {
+  const { cur, next } = planNowNext(nowMinute());
+  const cb = DAGPLAN[cur], nb = DAGPLAN[next];
+  const chip = (b, pre) => `
+    <div style="display:flex;align-items:center;gap:10px;flex:1 1 0;min-width:0">
+      <span style="flex:0 0 auto;width:4px;height:34px;border-radius:3px;background:${PLAN_COL[b.c]}"></span>
+      <div style="min-width:0">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft)">${pre} · ${b.t}</div>
+        <div style="font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${planFirstLabel(b)}</div>
+      </div>
+    </div>`;
+  return `
+    <div class="card" data-action="tab" data-tab="planning" style="cursor:pointer;display:flex;align-items:stretch;gap:12px">
+      ${chip(cb, "Nu")}
+      <div style="flex:0 0 auto;align-self:center;color:var(--ink-soft)">${ICON.chevronRight}</div>
+      ${chip(nb, "Straks")}
+    </div>`;
+}
+function renderPlanningView() {
+  const now = planNowNext(nowMinute());
+  const row = (b, i) => {
+    const isNow = i === now.cur, isNext = i === now.next;
+    const badge = isNow
+      ? `<span style="display:inline-block;margin-top:4px;font-size:10px;font-weight:700;color:#fff;background:${PLAN_COL[b.c]};border-radius:999px;padding:1px 7px">NU</span>`
+      : isNext ? `<span style="display:inline-block;margin-top:4px;font-size:10px;font-weight:600;color:${PLAN_COL[b.c]};border:1px solid ${PLAN_COL[b.c]};border-radius:999px;padding:1px 7px">straks</span>` : "";
+    return `
+    <div style="display:grid;grid-template-columns:104px 1fr;gap:12px;padding:12px 2px;${i?'border-top:1px solid var(--line);':''}${isNow?'background:var(--surface-soft);border-radius:12px;':''}">
+      <div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px">
+        <div style="display:flex;align-items:flex-start;gap:8px">
+          <span style="flex:0 0 auto;width:4px;align-self:stretch;border-radius:3px;background:${PLAN_COL[b.c]};min-height:20px"></span>
+          <span style="font-weight:700;color:${PLAN_COL[b.c]};font-size:14px;line-height:1.3">${b.t}</span>
+        </div>
+        ${badge}
+      </div>
+      <ul style="margin:0;padding:0;list-style:none;font-size:14px;line-height:1.4">${b.items.map(it=>planItemHtml(it,PLAN_COL[b.c])).join("")}</ul>
+    </div>`;
+  };
+  const legend = Object.keys(PLAN_LAB).map(k =>
+    `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-soft)"><span style="width:9px;height:9px;border-radius:50%;background:${PLAN_COL[k]}"></span>${PLAN_LAB[k]}</span>`
+  ).join("");
+  return `
+  <div class="card">
+    <div style="font-size:19px;font-weight:700;color:var(--ink);margin-bottom:4px">Dagplanning OsjeVosjePosje 🦊</div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px 14px;margin:8px 0 6px">${legend}</div>
+    ${DAGPLAN.map((b,i)=>row(b,i)).join("")}
+  </div>
+  <div class="card">
+    <div class="section-title" style="margin-bottom:10px">Extra's</div>
+    <ul style="margin:0;padding:0;list-style:none;font-size:14px;line-height:1.4">${DAGPLAN_EXTRAS.map(e=>planItemHtml(e,"var(--ink-soft)")).join("")}</ul>
+  </div>`;
 }
 
 function renderDagView() {
@@ -1436,6 +1538,8 @@ function renderDagView() {
       ${!isToday ? `<button class="today-btn" data-action="day-today">vandaag</button>` : ""}
       <button class="nav-btn" data-action="day-next" ${isToday ? "disabled" : ""}>${ICON.chevronRight}</button>
     </div>
+
+    ${isToday ? planNextCard() : ""}
 
     <div class="card">
       <div class="ribbon-title">${ICON.sunrise} Dagritme</div>
@@ -3172,12 +3276,12 @@ function onAction(ev) {
 // De aftelklok tot de volgende voeding wordt elke minuut bijgewerkt,
 // en telkens de app weer op de voorgrond komt.
 setInterval(() => {
-  if (state.activeTab === "dag" && !state.modal) render();
+  if ((state.activeTab === "dag" || state.activeTab === "planning") && !state.modal) render();
 }, 60000);
 
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && state.activeTab === "dag" && !state.modal) render();
+  if (document.visibilityState === "visible" && (state.activeTab === "dag" || state.activeTab === "planning") && !state.modal) render();
 });
 
 // ---------------- PWA manifest + documenttitel (naam is instelbaar) ----------------
