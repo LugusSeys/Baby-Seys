@@ -1641,42 +1641,26 @@ function renderChecklistCard() {
   </div>`;
 }
 function renderReminderCard() {
-  const c = reminderCountdown();
-
-  if (!c.enabled) {
-    return `
-    <div class="reminder-card off">
-      <div class="reminder-main">
-        <div class="reminder-lbl">Voedingsherinnering</div>
-        <div class="reminder-sub">Stel een interval in om de aftelklok tot de volgende voeding te tonen.</div>
-      </div>
-      <button class="reminder-btn" data-action="open-modal" data-modal="herinnering">Instellen</button>
-    </div>`;
-  }
-
-  let big, sub;
-  if (c.noFeeds) {
-    big = "—";
-    sub = `Interval ${fmtDuration(c.intervalMin)} · nog geen voeding geregistreerd`;
-  } else if (c.diffMin > 0) {
-    big = `nog ${fmtDuration(c.diffMin)}`;
-    sub = c.side ? `Volgende: borst (${c.side}) · interval ${fmtDuration(c.intervalMin)}`
-                 : `Volgende: ${c.type === "fles" ? "fles" : "voeding"} · interval ${fmtDuration(c.intervalMin)}`;
-  } else {
-    const over = Math.abs(c.diffMin);
-    big = over === 0 ? "nu" : `${fmtDuration(over)} geleden`;
-    sub = c.side ? `Tijd voor borst (${c.side})` : "Tijd voor de volgende voeding";
-  }
-  const due = !c.noFeeds && c.diffMin <= 0;
+  // Volgende voeding op basis van de vaste dagplanning (tijdstip + hoeveelheid)
+  const feeds = DAGPLAN.filter(b => b.c === "melk" || b.c === "nacht");
+  const m = nowMinute();
+  let b = feeds.filter(f => f.min > m).sort((a, z) => a.min - z.min)[0];
+  if (!b) b = feeds.slice().sort((a, z) => a.min - z.min)[0];
+  const feedItem = b.items.find(it => { const s = typeof it === "string" ? it : it.x; return /Melkje|Nachtvoeding/.test(s); });
+  const naam = b.c === "nacht" ? "Nachtvoeding" : "Melkje";
+  const sraw = feedItem ? (typeof feedItem === "string" ? feedItem : feedItem.x) : "";
+  const am = sraw.match(/\(([^)]*)\)/);
+  const sub = naam + (am ? ` · ${am[1]}` : "");
+  const bigT = b.t.split("–")[0].trim();
 
   return `
-    <div class="reminder-card ${due ? "due" : ""}">
+    <div class="reminder-card" data-action="tab" data-tab="planning" style="cursor:pointer">
       <div class="reminder-main">
         <div class="reminder-lbl">Volgende voeding</div>
-        <div class="reminder-big">${big}</div>
+        <div class="reminder-big">${bigT}</div>
         <div class="reminder-sub">${sub}</div>
       </div>
-      <button class="reminder-btn" data-action="open-modal" data-modal="herinnering">${ICON.gear}</button>
+      <div class="reminder-btn" style="display:flex;align-items:center;justify-content:center">${ICON.chevronRight}</div>
     </div>`;
 }
 
